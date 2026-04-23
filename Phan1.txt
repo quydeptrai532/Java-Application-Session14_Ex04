@@ -1,0 +1,32 @@
+Phần 1: Phân tích & Đề xuất (Đa giải pháp)
+1. Phân tích bài toán (I/O)
+
+Dầu vào (Input): Mã khách hàng (userId), Mã sản phẩm (productId), Số lượng (quantity), Thời điểm tạo đơn (createdAt).
+
+Kết quả mong đợi (Output):
+
+Trừ kho tạm thời ngay khi Checkout.
+
+Xác nhận trừ kho vĩnh viễn nếu thanh toán thành công trong 15 phút.
+
+Tự động cộng lại kho (Hoàn kho) nếu quá 15 phút không thanh toán.
+
+2. Giải quyết "Bẫy dữ liệu"
+
+Sản phẩm bị xóa khi đang hoàn kho? Không bao giờ được dùng lệnh DELETE cứng trong DB ở hệ thống E-commerce. Phải dùng Soft Delete (Thêm cột is_deleted = true). Lúc này dữ liệu vật lý vẫn còn, hệ thống hoàn kho bình thường.
+
+Session khách hàng bị timeout? Hoàn kho phải là tiến trình chạy ngầm trên Server (Background Task), hoàn toàn độc lập và không phụ thuộc vào Session hay trình duyệt của người dùng.
+
+3. Đề xuất 2 giải pháp
+
+Giải pháp 1: Database Transaction kéo dài (Pessimistic Lock)
+
+Mở Transaction, khóa dòng dữ liệu bằng lệnh SELECT ... FOR UPDATE, bắt hệ thống "ngủ" (wait) 15 phút hoặc chờ user thao tác rồi mới Commit/Rollback.
+
+Nhược điểm: Gây treo DB (Deadlock) ngay lập tức nếu có vài chục người mua cùng lúc. Tuyệt đối không dùng trong E-commerce.
+
+Giải pháp 2: Trạng thái Tạm (Pending) + Lập lịch quét (Scheduled Task / Cron Job)
+
+Khi Checkout, trừ kho ngay và tạo Order với trạng thái PENDING_PAYMENT kèm thời gian hết hạn (expire_at). Giao dịch DB kết thúc ngay lập tức (chỉ mất 0.01 giây).
+
+Dùng cơ chế @Scheduled của Spring Boot cứ mỗi 1 phút sẽ quét DB một lần. Tìm các đơn PENDING_PAYMENT đã quá hạn 15 phút để đổi thành CANCELLED và cộng lại kho.
